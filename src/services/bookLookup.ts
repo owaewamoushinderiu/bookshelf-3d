@@ -241,24 +241,60 @@ async function queryGoogleBooksByIsbn(isbn: string): Promise<BookCandidate | nul
   return null;
 }
 
+async function queryOpenLibraryByIsbnSearch(isbn: string): Promise<BookCandidate | null> {
+  const url = `https://openlibrary.org/search.json?isbn=${encodeURIComponent(isbn)}&fields=key,title,author_name,first_publish_year,publisher,number_of_pages_median,isbn,cover_i&limit=3`;
+  const data = await fetchJsonWithTimeout<OpenLibrarySearchResponse>(url);
+  const doc = data.docs?.find((d) => Boolean(d.title?.trim()));
+  if (!doc || !doc.title?.trim()) return null;
+
+  const coverUrl =
+    typeof doc.cover_i === 'number'
+      ? `https://covers.openlibrary.org/b/id/${doc.cover_i}-L.jpg?default=false`
+      : null;
+
+  return {
+    key: `ol:search-isbn:${isbn}`,
+    isbn,
+    title: doc.title.trim(),
+    author: doc.author_name?.filter(Boolean).join(', ') || 'Неизвестный автор',
+    pageCount:
+      typeof doc.number_of_pages_median === 'number' && doc.number_of_pages_median > 0
+        ? Math.round(doc.number_of_pages_median)
+        : null,
+    publisher: doc.publisher?.[0]?.trim() || null,
+    publishedYear: extractYear(doc.first_publish_year),
+    coverUrl,
+    source: 'openlibrary',
+  };
+}
+
 /**
- * Looks up a book by ISBN: tries Open Library first, then falls back to Google Books.
+ * Looks up a book by ISBN: tries Open Library (`/api/books` then `/search.json`),
+ * and falls back to Google Books without turning an anonymous Google 429 quota
+ * response into a misleading error when Open Library simply didn't have the book.
  */
 export async function lookupByIsbn(rawIsbn: string): Promise<IsbnLookupResult> {
   const isbn = rawIsbn.replace(/[\s-]/g, '').toUpperCase();
-  let hadError = false;
-  let rateLimited = false;
+  let olSucceeded = false;
 
   try {
     const olCandidate = await queryOpenLibraryByIsbn(isbn);
+    olSucceeded = true;
     if (olCandidate) {
       return { status: 'found', candidate: olCandidate };
     }
-  } catch (err) {
-    hadError = true;
-    if (err instanceof Error && err.message === 'RATE_LIMIT') {
-      rateLimited = true;
+  } catch {
+    // Fall through to Open Library search and Google Books
+  }
+
+  try {
+    const olSearchCandidate = await queryOpenLibraryByIsbnSearch(isbn);
+    olSucceeded = true;
+    if (olSearchCandidate) {
+      return { status: 'found', candidate: olSearchCandidate };
     }
+  } catch {
+    // Fall through to Google Books
   }
 
   try {
@@ -266,19 +302,16 @@ export async function lookupByIsbn(rawIsbn: string): Promise<IsbnLookupResult> {
     if (googleCandidate) {
       return { status: 'found', candidate: googleCandidate };
     }
-  } catch (err) {
-    hadError = true;
-    if (err instanceof Error && err.message === 'RATE_LIMIT') {
-      rateLimited = true;
+  } catch {
+    // Google Books rejects unauthenticated calls with HTTP 429 (quota 0).
+    // If Open Library responded cleanly, treat this as "not found" instead of an error.
+    if (olSucceeded) {
+      return { status: 'not_found' };
     }
-  }
-
-  if (hadError) {
     return {
       status: 'error',
-      message: rateLimited
-        ? 'Каталоги временно ограничили число запросов. Вы можете добавить книгу вручную.'
-        : 'Не удалось связаться с книжными каталогами. Проверьте интернет или добавьте книгу вручную.',
+      message:
+        'Не удалось связаться с Open Library. Проверьте интернет или добавьте книгу вручную.',
     };
   }
 
@@ -297,7 +330,7 @@ async function searchGoogleBooks(query: string): Promise<BookCandidate[]> {
 }
 
 async function searchOpenLibrary(query: string): Promise<BookCandidate[]> {
-  const url = `https://openlibrary.org/search.json?q=${encodeURIComponent(query)}&limit=10`;
+  const url = `https://openlibrary.org/search.json?q=${encodeURIComponent(query)}&fields=key,title,author_name,first_publish_year,publisher,number_of_pages_median,isbn,cover_i&limit=10`;
   const data = await fetchJsonWithTimeout<OpenLibrarySearchResponse>(url);
   const results: BookCandidate[] = [];
 
@@ -350,28 +383,28 @@ export async function searchBooks(rawQuery: string): Promise<SearchBooksResult> 
     return { status: 'ok', candidates: [] };
   }
 
-  let googleError: unknown = null;
+  let olSucceeded = false;
   try {
-    const googleCandidates = await searchGoogleBooks(query);
-    if (googleCandidates.length > 0) {
-      return { status: 'ok', candidates: googleCandidates };
+    const olCandidates = await searchOpenLibrary(query);
+    olSucceeded = true;
+    if (olCandidates.length > 0) {
+      return { status: 'ok', candidates: olCandidates };
     }
-  } catch (err) {
-    googleError = err;
+  } catch {
+    // Fall through to Google Books
   }
 
   try {
-    const olCandidates = await searchOpenLibrary(query);
-    return { status: 'ok', candidates: olCandidates };
-  } catch (olError) {
-    const rateLimited =
-      (googleError instanceof Error && googleError.message === 'RATE_LIMIT') ||
-      (olError instanceof Error && olError.message === 'RATE_LIMIT');
+    const googleCandidates = await searchGoogleBooks(query);
+    return { status: 'ok', candidates: googleCandidates };
+  } catch {
+    if (olSucceeded) {
+      return { status: 'ok', candidates: [] };
+    }
     return {
       status: 'error',
-      message: rateLimited
-        ? 'Слишком много запросов к каталогу. Попробуйте чуть позже или добавьте книгу вручную.'
-        : 'Не удалось выполнить поиск. Проверьте подключение к сети или добавьте книгу вручную.',
+      message:
+        'Не удалось выполнить поиск в Open Library. Проверьте подключение к сети или добавьте книгу вручную.',
     };
   }
 }
