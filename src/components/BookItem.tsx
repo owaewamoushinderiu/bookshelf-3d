@@ -1,3 +1,4 @@
+import { useEffect, useState, type SyntheticEvent } from 'react';
 import { useObjectUrl } from '../hooks/useObjectUrl';
 import { getBookDimensions, getContrastInk, shadeHex } from '../lib/format';
 import type { Book } from '../types/book';
@@ -21,9 +22,32 @@ export function BookItem({
   const coverUrl = useObjectUrl(book.coverBlob);
   const spineUrl = useObjectUrl(book.spineBlob);
   const ink = getContrastInk(book.accentColor);
+  const [photoSpineAspect, setPhotoSpineAspect] = useState<number | null>(null);
 
   const isCover = book.displayMode === 'cover';
   const imageUrl = isCover ? coverUrl : spineUrl;
+
+  useEffect(() => {
+    setPhotoSpineAspect(null);
+  }, [spineUrl]);
+
+  const handleImageLoad = (e: SyntheticEvent<HTMLImageElement>) => {
+    if (isCover) return;
+    const { naturalWidth, naturalHeight } = e.currentTarget;
+    if (naturalWidth <= 0 || naturalHeight <= 0) return;
+    // Procedural spines use fixed 128x560 canvas; keep their pageCount-based thickness.
+    const isProcedural = naturalWidth === 128 && naturalHeight === 560;
+    if (!isProcedural) {
+      setPhotoSpineAspect(naturalWidth / naturalHeight);
+    } else {
+      setPhotoSpineAspect(null);
+    }
+  };
+
+  const renderWidth =
+    !isCover && photoSpineAspect !== null
+      ? Math.round(Math.max(20, Math.min(54, height * photoSpineAspect)))
+      : width;
 
   const statusDotClass =
     book.status === 'reading'
@@ -39,7 +63,7 @@ export function BookItem({
       aria-label={`${book.title} — ${book.author}`}
       title={`${book.title} — ${book.author}`}
       style={{
-        width: `${width}px`,
+        width: `${renderWidth}px`,
         height: `${height}px`,
       }}
       className={[
@@ -60,6 +84,7 @@ export function BookItem({
           src={imageUrl}
           alt={book.title}
           draggable={false}
+          onLoad={handleImageLoad}
           className={isCover ? 'h-full w-full object-cover' : 'h-full w-full object-fill'}
         />
       ) : isCover ? (
