@@ -60,7 +60,7 @@ export function BookItem({
           src={imageUrl}
           alt={book.title}
           draggable={false}
-          className="h-full w-full object-cover"
+          className={isCover ? 'h-full w-full object-cover' : 'h-full w-full object-fill'}
         />
       ) : isCover ? (
         <div
