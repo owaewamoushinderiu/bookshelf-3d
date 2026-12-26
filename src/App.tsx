@@ -1,11 +1,18 @@
 import { useLiveQuery } from 'dexie-react-hooks';
-import { useCallback, useEffect, useState } from 'react';
-import { AddBookModal, type NewBookInput } from './components/AddBookModal';
+import { Loader2 } from 'lucide-react';
+import { Suspense, lazy, useCallback, useEffect, useState } from 'react';
+import { AddBookMethodSheet } from './components/AddBookMethodSheet';
+import {
+  AddBookModal,
+  type ManualBookPrefill,
+  type NewBookInput,
+} from './components/AddBookModal';
 import {
   BookCardScreen,
   type BookPatch,
   type SaveBookOptions,
 } from './components/BookCardScreen';
+import { BookSearchModal } from './components/BookSearchModal';
 import { BooksScreen } from './components/BooksScreen';
 import { BottomNav } from './components/BottomNav';
 import { LibraryScreen } from './components/LibraryScreen';
@@ -13,13 +20,42 @@ import { PlaceholderScreen } from './components/PlaceholderScreen';
 import { db } from './db/database';
 import { ensureInitialSeed } from './db/seed';
 import type { TextureSide } from './lib/perspective';
-import { generateBookTextures } from './lib/textures';
+import {
+  generateBookTextures,
+  generateCoverBlob,
+  generateSpineBlob,
+} from './lib/textures';
+import {
+  candidateToDraftBook,
+  lookupByIsbn,
+  type BookCandidate,
+} from './services/bookLookup';
 import { DEFAULT_SHELF_NAME, type AppTab, type Book } from './types/book';
+
+const BarcodeScannerView = lazy(() =>
+  import('./components/BarcodeScannerView').then((m) => ({
+    default: m.BarcodeScannerView,
+  })),
+);
+
+type AddFlowState =
+  | { step: 'idle' }
+  | { step: 'method' }
+  | { step: 'scan' }
+  | { step: 'search'; initialQuery?: string }
+  | { step: 'manual'; prefill?: ManualBookPrefill };
+
+interface DraftState {
+  book: Book;
+  coverMissingHint: boolean;
+}
 
 export function App() {
   const [activeTab, setActiveTab] = useState<AppTab>('library');
   const [selectedBookId, setSelectedBookId] = useState<string | null>(null);
-  const [isAddOpen, setIsAddOpen] = useState(false);
+  const [addFlow, setAddFlow] = useState<AddFlowState>({ step: 'idle' });
+  const [draft, setDraft] = useState<DraftState | null>(null);
+  const [isLookingUpIsbn, setIsLookingUpIsbn] = useState(false);
   const [isSeedReady, setIsSeedReady] = useState(false);
   const [seedError, setSeedError] = useState<string | null>(null);
 
@@ -55,7 +91,39 @@ export function App() {
       ? books.find((b) => b.id === selectedBookId) ?? null
       : null;
 
-  const handleAddBook = useCallback(async (input: NewBookInput) => {
+  const openDraftFromCandidate = useCallback(async (candidate: BookCandidate) => {
+    const { book, coverLoaded } = await candidateToDraftBook(candidate);
+    setAddFlow({ step: 'idle' });
+    setSelectedBookId(null);
+    setDraft({ book, coverMissingHint: !coverLoaded });
+  }, []);
+
+  const handleIsbnScanned = useCallback(
+    async (isbn: string) => {
+      setAddFlow({ step: 'idle' });
+      setIsLookingUpIsbn(true);
+      try {
+        const result = await lookupByIsbn(isbn);
+        if (result.status === 'found') {
+          await openDraftFromCandidate(result.candidate);
+        } else {
+          const notice =
+            result.status === 'error'
+              ? result.message
+              : `Книга с ISBN ${isbn} не найдена в открытых каталогах — заполните данные вручную.`;
+          setAddFlow({
+            step: 'manual',
+            prefill: { isbn, notice },
+          });
+        }
+      } finally {
+        setIsLookingUpIsbn(false);
+      }
+    },
+    [openDraftFromCandidate],
+  );
+
+  const handleAddBookManual = useCallback(async (input: NewBookInput) => {
     const id = crypto.randomUUID();
     const now = Date.now();
     const maxOrder = await db.books
@@ -67,12 +135,13 @@ export function App() {
       title: input.title,
       author: input.author,
       accentColor: input.accentColor,
+      isbn: input.isbn,
       seedKey: id,
     });
 
     const newBook: Book = {
       id,
-      isbn: null,
+      isbn: input.isbn,
       title: input.title,
       author: input.author,
       pageCount: input.pageCount,
@@ -93,7 +162,7 @@ export function App() {
     await db.books.add(newBook);
   }, []);
 
-  const handleSaveBook = useCallback(
+  const handleSaveExistingBook = useCallback(
     async (id: string, patch: BookPatch, options: SaveBookOptions) => {
       const current = await db.books.get(id);
       if (!current) return;
@@ -120,7 +189,52 @@ export function App() {
     [],
   );
 
-  const handleSaveBookPhoto = useCallback(
+  const handleSaveDraftBook = useCallback(
+    async (_id: string, patch: BookPatch, options: SaveBookOptions) => {
+      if (!draft) return;
+      const merged: Book = { ...draft.book, ...patch };
+      const now = Date.now();
+      const maxOrder = await db.books
+        .orderBy('order')
+        .last()
+        .then((b) => b?.order ?? -1);
+
+      const textureInput = {
+        title: merged.title,
+        author: merged.author,
+        accentColor: merged.accentColor,
+        publisher: merged.publisher,
+        publishedYear: merged.publishedYear,
+        isbn: merged.isbn,
+        seedKey: `${merged.title}:${merged.author}`,
+      };
+
+      const coverBlob =
+        !merged.coverBlob || options.regenerateTextures
+          ? await generateCoverBlob(textureInput)
+          : merged.coverBlob;
+
+      const spineBlob =
+        !merged.spineBlob || options.regenerateTextures
+          ? await generateSpineBlob(textureInput)
+          : merged.spineBlob;
+
+      const toInsert: Book = {
+        ...merged,
+        order: maxOrder + 1,
+        coverBlob,
+        spineBlob,
+        createdAt: now,
+        updatedAt: now,
+      };
+
+      await db.books.add(toInsert);
+      setDraft(null);
+    },
+    [draft],
+  );
+
+  const handleSaveExistingBookPhoto = useCallback(
     async (id: string, side: TextureSide, blob: Blob) => {
       const field =
         side === 'spine'
@@ -136,9 +250,29 @@ export function App() {
     [],
   );
 
+  const handleSaveDraftPhoto = useCallback(
+    async (_id: string, side: TextureSide, blob: Blob) => {
+      setDraft((prev) => {
+        if (!prev) return prev;
+        const field =
+          side === 'spine'
+            ? 'spineBlob'
+            : side === 'cover'
+              ? 'coverBlob'
+              : 'backCoverBlob';
+        return {
+          book: { ...prev.book, [field]: blob },
+          coverMissingHint: side === 'cover' ? false : prev.coverMissingHint,
+        };
+      });
+    },
+    [],
+  );
+
   const handleFindAnother = useCallback(() => {
     setSelectedBookId(null);
-    setIsAddOpen(true);
+    setDraft(null);
+    setAddFlow({ step: 'search' });
   }, []);
 
   const handleDeleteBook = useCallback(async (id: string) => {
@@ -179,14 +313,14 @@ export function App() {
           <LibraryScreen
             books={books}
             onSelectBook={(book) => setSelectedBookId(book.id)}
-            onOpenAdd={() => setIsAddOpen(true)}
+            onOpenAdd={() => setAddFlow({ step: 'method' })}
             onReorderBooks={handleReorderBooks}
           />
         ) : activeTab === 'books' ? (
           <BooksScreen
             books={books}
             onSelectBook={(book) => setSelectedBookId(book.id)}
-            onOpenAdd={() => setIsAddOpen(true)}
+            onOpenAdd={() => setAddFlow({ step: 'method' })}
           />
         ) : (
           <PlaceholderScreen
@@ -198,23 +332,94 @@ export function App() {
 
         <BottomNav activeTab={activeTab} onSelectTab={setActiveTab} />
 
+        {/* Existing book 3D card */}
         {selectedBook && (
           <BookCardScreen
             key={selectedBook.id}
             book={selectedBook}
             onClose={() => setSelectedBookId(null)}
-            onSave={handleSaveBook}
-            onSavePhoto={handleSaveBookPhoto}
+            onSave={handleSaveExistingBook}
+            onSavePhoto={handleSaveExistingBookPhoto}
             onDelete={handleDeleteBook}
             onFindAnother={handleFindAnother}
           />
         )}
 
-        <AddBookModal
-          isOpen={isAddOpen}
-          onClose={() => setIsAddOpen(false)}
-          onAdd={handleAddBook}
+        {/* Scanned / searched draft book 3D card */}
+        {draft && (
+          <BookCardScreen
+            key={draft.book.id}
+            book={draft.book}
+            isInLibrary={false}
+            coverMissingHint={draft.coverMissingHint}
+            onClose={() => setDraft(null)}
+            onSave={handleSaveDraftBook}
+            onSavePhoto={handleSaveDraftPhoto}
+            onDelete={async () => setDraft(null)}
+            onFindAnother={handleFindAnother}
+          />
+        )}
+
+        {/* Add method chooser */}
+        <AddBookMethodSheet
+          isOpen={addFlow.step === 'method'}
+          onClose={() => setAddFlow({ step: 'idle' })}
+          onSelectScan={() => setAddFlow({ step: 'scan' })}
+          onSelectSearch={() => setAddFlow({ step: 'search' })}
+          onSelectManual={() => setAddFlow({ step: 'manual' })}
         />
+
+        {/* Barcode scanner (lazy-loaded with @zxing) */}
+        {addFlow.step === 'scan' && (
+          <Suspense
+            fallback={
+              <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/90">
+                <Loader2 className="h-9 w-9 animate-spin text-[#ebd19a]" />
+              </div>
+            }
+          >
+            <BarcodeScannerView
+              onIsbnDetected={(isbn) => void handleIsbnScanned(isbn)}
+              onOpenSearch={() => setAddFlow({ step: 'search' })}
+              onClose={() => setAddFlow({ step: 'idle' })}
+            />
+          </Suspense>
+        )}
+
+        {/* Search by ISBN or title/author */}
+        <BookSearchModal
+          isOpen={addFlow.step === 'search'}
+          initialQuery={addFlow.step === 'search' ? addFlow.initialQuery : undefined}
+          onClose={() => setAddFlow({ step: 'idle' })}
+          onSelectCandidate={openDraftFromCandidate}
+          onOpenScanner={() => setAddFlow({ step: 'scan' })}
+          onOpenManual={(prefill) => setAddFlow({ step: 'manual', prefill })}
+        />
+
+        {/* Manual fallback / form */}
+        <AddBookModal
+          isOpen={addFlow.step === 'manual'}
+          prefill={addFlow.step === 'manual' ? addFlow.prefill : null}
+          onClose={() => setAddFlow({ step: 'idle' })}
+          onAdd={handleAddBookManual}
+        />
+
+        {/* Full-screen lookup spinner after scanning a barcode */}
+        {isLookingUpIsbn && (
+          <div
+            role="status"
+            aria-live="polite"
+            className="animate-fade-in fixed inset-0 z-[80] flex flex-col items-center justify-center gap-3 bg-black/75 px-6 text-center backdrop-blur-sm"
+          >
+            <Loader2 className="h-9 w-9 animate-spin text-[#ebd19a]" />
+            <p className="font-serif text-xl text-[#f6efe4]">
+              Ищем книгу по ISBN…
+            </p>
+            <p className="text-xs text-[#cbb6a8]">
+              Open Library → Google Books
+            </p>
+          </div>
+        )}
       </main>
     </div>
   );

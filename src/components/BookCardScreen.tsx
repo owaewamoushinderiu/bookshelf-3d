@@ -50,6 +50,8 @@ interface BookCardScreenProps {
   book: Book;
   /** `false` for a freshly scanned draft that is not stored yet. */
   isInLibrary?: boolean;
+  /** Shows a gentle hint when remote cover couldn't be fetched (CORS or missing). */
+  coverMissingHint?: boolean;
   onClose: () => void;
   onSave: (id: string, patch: BookPatch, options: SaveBookOptions) => Promise<void>;
   onSavePhoto: (id: string, side: TextureSide, blob: Blob) => Promise<void>;
@@ -149,6 +151,7 @@ function parseFields(draft: FieldDraft): ParsedFields {
 export function BookCardScreen({
   book,
   isInLibrary = true,
+  coverMissingHint = false,
   onClose,
   onSave,
   onSavePhoto,
@@ -235,7 +238,7 @@ export function BookCardScreen({
   };
 
   const requestClose = () => {
-    if (isDirty && !isSaving) {
+    if (isInLibrary && isDirty && !isSaving) {
       setConfirmDiscard(true);
       return;
     }
@@ -417,6 +420,13 @@ export function BookCardScreen({
               );
             })}
           </div>
+
+          {/* Hint when catalog cover was blocked by CORS or unavailable */}
+          {coverMissingHint && !book.coverBlob && (
+            <p className="mt-3 rounded-xl border border-[#d6c2a5] bg-[#efe4d2] px-3 py-2 text-center text-[11px] leading-relaxed text-[#5e4133]">
+              Обложку не удалось загрузить — создана временная. Нажмите «Сфотографировать книгу», чтобы добавить своё фото.
+            </p>
+          )}
 
           {/* Photo capture trigger */}
           <button

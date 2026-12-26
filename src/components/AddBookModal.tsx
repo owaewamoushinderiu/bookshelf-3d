@@ -10,22 +10,37 @@ export interface NewBookInput {
   title: string;
   author: string;
   pageCount: number | null;
+  isbn: string | null;
   accentColor: string;
   status: BookStatus;
 }
 
+export interface ManualBookPrefill {
+  isbn?: string;
+  title?: string;
+  author?: string;
+  notice?: string;
+}
+
 interface AddBookModalProps {
   isOpen: boolean;
+  prefill?: ManualBookPrefill | null;
   onClose: () => void;
   onAdd: (input: NewBookInput) => Promise<void>;
 }
 
 const STATUS_OPTIONS: BookStatus[] = ['want', 'reading', 'read'];
 
-export function AddBookModal({ isOpen, onClose, onAdd }: AddBookModalProps) {
+export function AddBookModal({
+  isOpen,
+  prefill = null,
+  onClose,
+  onAdd,
+}: AddBookModalProps) {
   const [title, setTitle] = useState('');
   const [author, setAuthor] = useState('');
   const [pages, setPages] = useState('');
+  const [isbn, setIsbn] = useState('');
   const [accentColor, setAccentColor] = useState<string>(ACCENT_PALETTE[0].hex);
   const [status, setStatus] = useState<BookStatus>('want');
   const [error, setError] = useState<string | null>(null);
@@ -33,14 +48,15 @@ export function AddBookModal({ isOpen, onClose, onAdd }: AddBookModalProps) {
 
   useEffect(() => {
     if (!isOpen) return;
-    setTitle('');
-    setAuthor('');
+    setTitle(prefill?.title ?? '');
+    setAuthor(prefill?.author ?? '');
     setPages('');
+    setIsbn(prefill?.isbn ?? '');
     setAccentColor(ACCENT_PALETTE[0].hex);
     setStatus('want');
     setError(null);
     setIsSaving(false);
-  }, [isOpen]);
+  }, [isOpen, prefill]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -76,6 +92,8 @@ export function AddBookModal({ isOpen, onClose, onAdd }: AddBookModalProps) {
       parsedPages = Math.round(n);
     }
 
+    const cleanIsbn = isbn.replace(/[\s-]/g, '').toUpperCase();
+
     setError(null);
     setIsSaving(true);
     try {
@@ -83,6 +101,7 @@ export function AddBookModal({ isOpen, onClose, onAdd }: AddBookModalProps) {
         title: trimmedTitle,
         author: trimmedAuthor,
         pageCount: parsedPages,
+        isbn: cleanIsbn || null,
         accentColor,
         status,
       });
@@ -127,6 +146,12 @@ export function AddBookModal({ isOpen, onClose, onAdd }: AddBookModalProps) {
           </button>
         </div>
 
+        {prefill?.notice && (
+          <p className="mb-3.5 rounded-xl border border-[#d4b88c] bg-[#efe3cf] px-3 py-2 text-xs leading-relaxed text-[#5c3d28]">
+            {prefill.notice}
+          </p>
+        )}
+
         <div className="space-y-3.5">
           <div>
             <label
@@ -163,24 +188,44 @@ export function AddBookModal({ isOpen, onClose, onAdd }: AddBookModalProps) {
             />
           </div>
 
-          <div>
-            <label
-              htmlFor="book-pages"
-              className="mb-1 block text-xs font-semibold text-[#5a3f37]"
-            >
-              Страниц
-            </label>
-            <input
-              id="book-pages"
-              type="number"
-              inputMode="numeric"
-              min={1}
-              max={10000}
-              value={pages}
-              onChange={(e) => setPages(e.target.value)}
-              placeholder="Например, 480"
-              className="w-full rounded-xl border border-[#d1c1ae] bg-white/80 px-3.5 py-2.5 text-sm text-[#231412] placeholder:text-[#a28b7f] focus:border-[#4b1e25] focus:outline-none"
-            />
+          <div className="grid grid-cols-2 gap-2.5">
+            <div>
+              <label
+                htmlFor="book-pages"
+                className="mb-1 block text-xs font-semibold text-[#5a3f37]"
+              >
+                Страниц
+              </label>
+              <input
+                id="book-pages"
+                type="number"
+                inputMode="numeric"
+                min={1}
+                max={10000}
+                value={pages}
+                onChange={(e) => setPages(e.target.value)}
+                placeholder="480"
+                className="w-full rounded-xl border border-[#d1c1ae] bg-white/80 px-3.5 py-2.5 text-sm text-[#231412] placeholder:text-[#a28b7f] focus:border-[#4b1e25] focus:outline-none"
+              />
+            </div>
+
+            <div>
+              <label
+                htmlFor="book-isbn"
+                className="mb-1 block text-xs font-semibold text-[#5a3f37]"
+              >
+                ISBN
+              </label>
+              <input
+                id="book-isbn"
+                type="text"
+                inputMode="numeric"
+                value={isbn}
+                onChange={(e) => setIsbn(e.target.value)}
+                placeholder="978…"
+                className="w-full rounded-xl border border-[#d1c1ae] bg-white/80 px-3.5 py-2.5 text-sm text-[#231412] placeholder:text-[#a28b7f] focus:border-[#4b1e25] focus:outline-none"
+              />
+            </div>
           </div>
 
           <div>
