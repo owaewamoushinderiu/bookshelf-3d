@@ -50,7 +50,10 @@ export function PlaceholderScreen({
   const Icon = meta.icon;
 
   return (
-    <div className="art-deco-wall min-h-[100dvh] px-5 pt-8 pb-28">
+    <div
+      className="art-deco-wall min-h-[100dvh] px-5 pb-28"
+      style={{ paddingTop: 'max(1.5rem, env(safe-area-inset-top))' }}
+    >
       <header className="mb-8 flex items-end justify-between border-b border-[#d9b26f]/20 pb-4">
         <div>
           <p className="text-[11px] font-medium uppercase tracking-[0.2em] text-[#d9b26f]/75">

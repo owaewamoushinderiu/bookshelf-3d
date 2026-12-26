@@ -17,6 +17,8 @@ import { BooksScreen } from './components/BooksScreen';
 import { BottomNav } from './components/BottomNav';
 import { LibraryScreen } from './components/LibraryScreen';
 import { PlaceholderScreen } from './components/PlaceholderScreen';
+import { ProfileScreen } from './components/ProfileScreen';
+import { StatsScreen } from './components/StatsScreen';
 import { db } from './db/database';
 import { ensureInitialSeed } from './db/seed';
 import type { TextureSide } from './lib/perspective';
@@ -322,6 +324,13 @@ export function App() {
             onSelectBook={(book) => setSelectedBookId(book.id)}
             onOpenAdd={() => setAddFlow({ step: 'method' })}
           />
+        ) : activeTab === 'stats' ? (
+          <StatsScreen
+            books={books}
+            onGoToLibrary={() => setActiveTab('library')}
+          />
+        ) : activeTab === 'profile' ? (
+          <ProfileScreen books={books} />
         ) : (
           <PlaceholderScreen
             kind={activeTab}

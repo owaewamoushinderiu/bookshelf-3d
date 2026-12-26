@@ -143,12 +143,9 @@ export function ensureInitialSeed(): Promise<void> {
   return seedPromise;
 }
 
-async function runSeed(): Promise<void> {
-  const existingCount = await db.books.count();
-  if (existingCount > 0) return;
-
+async function buildSeedBooks(): Promise<Book[]> {
   const now = Date.now();
-  const seededBooks: Book[] = await Promise.all(
+  return Promise.all(
     INITIAL_BOOKS.map(async (item, index) => {
       const id = crypto.randomUUID();
       const { coverBlob, spineBlob } = await generateBookTextures({
@@ -181,6 +178,13 @@ async function runSeed(): Promise<void> {
       };
     }),
   );
+}
+
+async function runSeed(): Promise<void> {
+  const existingCount = await db.books.count();
+  if (existingCount > 0) return;
+
+  const seededBooks = await buildSeedBooks();
 
   // Double-check before bulkAdd in case another tab seeded concurrently
   await db.transaction('rw', db.books, async () => {
@@ -189,4 +193,16 @@ async function runSeed(): Promise<void> {
       await db.books.bulkAdd(seededBooks);
     }
   });
+}
+
+/**
+ * Clears the entire library and restores the starter set of test books.
+ */
+export async function resetToInitialSeed(): Promise<number> {
+  const seededBooks = await buildSeedBooks();
+  await db.transaction('rw', db.books, async () => {
+    await db.books.clear();
+    await db.books.bulkAdd(seededBooks);
+  });
+  return seededBooks.length;
 }

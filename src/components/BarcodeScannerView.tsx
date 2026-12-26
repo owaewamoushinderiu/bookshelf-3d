@@ -1,7 +1,8 @@
 import { BrowserMultiFormatReader, type IScannerControls } from '@zxing/browser';
 import { BarcodeFormat, DecodeHintType } from '@zxing/library';
-import { AlertCircle, Image as ImageIcon, Loader2, Search, X } from 'lucide-react';
+import { AlertCircle, Flashlight, FlashlightOff, Image as ImageIcon, Loader2, Search, X } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState, type ChangeEvent } from 'react';
+import { setTorchEnabled, supportsTorch } from '../lib/cameraTorch';
 import { isValidIsbn13 } from '../services/bookLookup';
 
 interface BarcodeScannerViewProps {
@@ -50,6 +51,8 @@ export function BarcodeScannerView({
   const [cameraError, setCameraError] = useState<string | null>(null);
   const [scanNotice, setScanNotice] = useState<string | null>(null);
   const [isDecodingPhoto, setIsDecodingPhoto] = useState(false);
+  const [torchSupported, setTorchSupported] = useState(false);
+  const [torchOn, setTorchOn] = useState(false);
 
   const stopScanner = useCallback(() => {
     if (controlsRef.current) {
@@ -67,6 +70,8 @@ export function BarcodeScannerView({
     if (videoRef.current && videoRef.current.srcObject) {
       videoRef.current.srcObject = null;
     }
+    setTorchOn(false);
+    setTorchSupported(false);
   }, []);
 
   useEffect(() => {
@@ -128,6 +133,7 @@ export function BarcodeScannerView({
         }
 
         controlsRef.current = controls;
+        setTorchSupported(supportsTorch(stream));
         setCameraStatus('ready');
       } catch (err) {
         if (active) {
@@ -155,6 +161,14 @@ export function BarcodeScannerView({
     window.addEventListener('keydown', handleKey);
     return () => window.removeEventListener('keydown', handleKey);
   }, [onClose, stopScanner]);
+
+  const handleToggleTorch = async () => {
+    const next = !torchOn;
+    const ok = await setTorchEnabled(streamRef.current, next);
+    if (ok) {
+      setTorchOn(next);
+    }
+  };
 
   const handleClose = () => {
     stopScanner();
@@ -219,7 +233,27 @@ export function BarcodeScannerView({
             Сканер ISBN (EAN-13)
           </span>
 
-          <div className="h-10 w-10" aria-hidden="true" />
+          {torchSupported && cameraStatus === 'ready' ? (
+            <button
+              type="button"
+              onClick={() => void handleToggleTorch()}
+              aria-label={torchOn ? 'Выключить фонарик' : 'Включить фонарик'}
+              aria-pressed={torchOn}
+              className={`flex h-10 w-10 items-center justify-center rounded-full border backdrop-blur-sm transition-colors ${
+                torchOn
+                  ? 'border-[#ebd19a] bg-[#d9b26f] text-[#1d090d]'
+                  : 'border-white/15 bg-black/55 text-[#f5efe6] hover:bg-black/75'
+              }`}
+            >
+              {torchOn ? (
+                <Flashlight className="h-5 w-5" />
+              ) : (
+                <FlashlightOff className="h-5 w-5" />
+              )}
+            </button>
+          ) : (
+            <div className="h-10 w-10" aria-hidden="true" />
+          )}
         </header>
 
         {/* Video viewport */}

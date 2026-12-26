@@ -194,7 +194,10 @@ export function LibraryScreen({
       className="art-deco-wall relative min-h-[100dvh] pb-24"
     >
       {/* Top Bar */}
-      <header className="sticky top-0 z-30 border-b border-[#d9b26f]/22 bg-[#1c080c]/92 px-4 pt-3.5 pb-3 backdrop-blur-md">
+      <header
+        className="sticky top-0 z-30 border-b border-[#d9b26f]/22 bg-[#1c080c]/92 px-4 pb-3 backdrop-blur-md"
+        style={{ paddingTop: 'max(0.875rem, env(safe-area-inset-top))' }}
+      >
         <div className="flex items-center justify-between gap-2">
           <div className="min-w-0">
             <h1 className="truncate font-serif text-[26px] font-bold leading-none tracking-tight text-[#f6efe4]">

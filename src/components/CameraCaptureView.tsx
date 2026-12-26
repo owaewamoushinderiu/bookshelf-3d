@@ -1,5 +1,6 @@
-import { AlertCircle, Camera, Image as ImageIcon, X } from 'lucide-react';
+import { AlertCircle, Camera, Flashlight, FlashlightOff, Image as ImageIcon, X } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState, type ChangeEvent } from 'react';
+import { setTorchEnabled, supportsTorch } from '../lib/cameraTorch';
 import { TEXTURE_SIDE_LABELS, type TextureSide } from '../lib/perspective';
 
 interface CameraCaptureViewProps {
@@ -39,6 +40,8 @@ export function CameraCaptureView({
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading');
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [isCapturing, setIsCapturing] = useState(false);
+  const [torchSupported, setTorchSupported] = useState(false);
+  const [torchOn, setTorchOn] = useState(false);
 
   const stopStream = useCallback(() => {
     const stream = streamRef.current;
@@ -50,6 +53,8 @@ export function CameraCaptureView({
     if (video && video.srcObject) {
       video.srcObject = null;
     }
+    setTorchOn(false);
+    setTorchSupported(false);
   }, []);
 
   useEffect(() => {
@@ -89,6 +94,7 @@ export function CameraCaptureView({
           await video.play();
         }
         if (active) {
+          setTorchSupported(supportsTorch(stream));
           setStatus('ready');
         }
       } catch (err) {
@@ -117,6 +123,14 @@ export function CameraCaptureView({
     window.addEventListener('keydown', handleKey);
     return () => window.removeEventListener('keydown', handleKey);
   }, [onClose, stopStream]);
+
+  const handleToggleTorch = async () => {
+    const next = !torchOn;
+    const ok = await setTorchEnabled(streamRef.current, next);
+    if (ok) {
+      setTorchOn(next);
+    }
+  };
 
   const handleClose = () => {
     stopStream();
@@ -204,7 +218,27 @@ export function CameraCaptureView({
             {TEXTURE_SIDE_LABELS[side]}
           </span>
 
-          <div className="h-10 w-10" aria-hidden="true" />
+          {torchSupported && status === 'ready' ? (
+            <button
+              type="button"
+              onClick={() => void handleToggleTorch()}
+              aria-label={torchOn ? 'Выключить фонарик' : 'Включить фонарик'}
+              aria-pressed={torchOn}
+              className={`flex h-10 w-10 items-center justify-center rounded-full border backdrop-blur-sm transition-colors ${
+                torchOn
+                  ? 'border-[#ebd19a] bg-[#d9b26f] text-[#1d090d]'
+                  : 'border-white/15 bg-black/50 text-[#f5efe6] hover:bg-black/70'
+              }`}
+            >
+              {torchOn ? (
+                <Flashlight className="h-5 w-5" />
+              ) : (
+                <FlashlightOff className="h-5 w-5" />
+              )}
+            </button>
+          ) : (
+            <div className="h-10 w-10" aria-hidden="true" />
+          )}
         </header>
 
         {/* Camera viewport */}

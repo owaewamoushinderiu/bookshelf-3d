@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#3a121a" />
+      <stop offset="100%" stop-color="#16070a" />
+    </linearGradient>
+    <linearGradient id="gold" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#f0d9a8" />
+      <stop offset="100%" stop-color="#b88b47" />
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="108" fill="url(#bg)" />
+  <rect x="44" y="44" width="424" height="424" rx="76" fill="none" stroke="url(#gold)" stroke-opacity="0.35" stroke-width="6" />
+  <!-- Books on shelf -->
+  <rect x="116" y="138" width="54" height="218" rx="8" fill="#7a222c" stroke="#ebd19a" stroke-opacity="0.7" stroke-width="4" />
+  <line x1="126" y1="168" x2="160" y2="168" stroke="#ebd19a" stroke-width="4" stroke-opacity="0.75" />
+  <line x1="126" y1="326" x2="160" y2="326" stroke="#ebd19a" stroke-width="4" stroke-opacity="0.75" />
+
+  <rect x="184" y="114" width="66" height="242" rx="8" fill="#1e4a3d" stroke="#ebd19a" stroke-opacity="0.75" stroke-width="4" />
+  <line x1="196" y1="148" x2="238" y2="148" stroke="#ebd19a" stroke-width="4" stroke-opacity="0.8" />
+  <line x1="196" y1="322" x2="238" y2="322" stroke="#ebd19a" stroke-width="4" stroke-opacity="0.8" />
+
+  <rect x="264" y="154" width="52" height="202" rx="8" fill="#1e3552" stroke="#ebd19a" stroke-opacity="0.7" stroke-width="4" />
+  <line x1="274" y1="184" x2="306" y2="184" stroke="#ebd19a" stroke-width="4" stroke-opacity="0.75" />
+
+  <g transform="rotate(-12 360 356)">
+    <rect x="330" y="156" width="58" height="202" rx="8" fill="#a4642d" stroke="#ebd19a" stroke-opacity="0.8" stroke-width="4" />
+    <line x1="340" y1="188" x2="378" y2="188" stroke="#ebd19a" stroke-width="4" stroke-opacity="0.85" />
+    <line x1="340" y1="326" x2="378" y2="326" stroke="#ebd19a" stroke-width="4" stroke-opacity="0.85" />
+  </g>
+
+  <!-- Shelf ledge -->
+  <rect x="88" y="356" width="336" height="22" rx="6" fill="url(#gold)" />
+  <rect x="96" y="378" width="320" height="16" rx="4" fill="#321010" />
+</svg>
